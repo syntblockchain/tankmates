@@ -190,14 +190,16 @@
     .camera-grid[hidden] { display: none !important; }
     /* In-game mode places each player in their corresponding arena corner without intercepting input. */
     .camera-overlay { position: absolute; inset: 0; z-index: 2; pointer-events: none; line-height: 1.3; }
-    .camera-overlay .camera-grid { position: absolute; inset: 6px; margin: 0; display: block; pointer-events: none; }
-    .camera-overlay .camera-slot { position: absolute; width: clamp(68px, 19%, 190px); }
+    .camera-overlay .camera-grid { position: absolute; inset: 0; margin: 0; display: block; pointer-events: none; }
+    /* Each active camera fills one quarter of the arena; only the video is translucent. */
+    .camera-overlay .camera-slot { position: absolute; width: 50%; height: 50%; aspect-ratio: auto; border-radius: 0; background: transparent; border-color: rgba(255,255,255,.18); }
+    .camera-overlay .camera-slot:not(.camera-idle) .camera-video-mount video { opacity: 0.4; }
     .camera-overlay .camera-slot:nth-child(1) { top: 0; left: 0; }
     .camera-overlay .camera-slot:nth-child(2) { top: 0; right: 0; }
     .camera-overlay .camera-slot:nth-child(3) { bottom: 0; left: 0; }
     .camera-overlay .camera-slot:nth-child(4) { bottom: 0; right: 0; }
     /* A camera that is off becomes a small name badge instead of hiding a spawn corner. */
-    .camera-overlay .camera-slot.camera-idle { width: auto; max-width: 28%; aspect-ratio: auto; background: rgba(0,0,0,.65); }
+    .camera-overlay .camera-slot.camera-idle { width: auto; height: auto; max-width: 28%; aspect-ratio: auto; background: rgba(0,0,0,.65); }
     .camera-overlay .camera-slot.empty-camera-slot { visibility: hidden; }
     .camera-overlay .camera-slot.camera-idle .camera-placeholder { display: none; }
     .camera-overlay .camera-slot.camera-idle .camera-caption { position: relative; display: block; }
