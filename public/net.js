@@ -109,6 +109,7 @@
       localId = null;
       lastLobby = null;
       conns.clear();
+      if (old.peer) dispatch('mediaPeer', null);
       if (old.room) old.room.destroy();
       if (old.ticker) old.ticker.stop();
       old.conns.forEach((c) => c.close());
@@ -169,6 +170,7 @@
       dispatch('status', fixedCode ? 'Opening the room...' : 'Connecting to the matchmaking server...');
       const p = new Peer(PEER_PREFIX + code, peerOptions());
       peer = p;
+      dispatch('mediaPeer', p);
       const timer = setTimeout(() => {
         if (peer !== p || mode === 'host') return;
         teardown();
@@ -220,6 +222,7 @@
       dispatch('status', 'Connecting to the matchmaking server...');
       const p = new Peer(peerOptions());
       peer = p;
+      dispatch('mediaPeer', p);
 
       const finish = (res) => {
         if (settled) return;
@@ -285,6 +288,18 @@
       });
     }
 
+    // Typed codes also search backup slots after a host handover, without creating a new room.
+    function joinExisting(code, ack, slot = 1, mine = attempt, preferredName) {
+      if (mine !== attempt) return;
+      joinRoom(slotCode(code, slot), (res) => {
+        if (mine !== attempt) return;
+        if ((res.notFound || res.timeout === 'host') && slot < MAX_ROOM_SLOTS) {
+          return joinExisting(code, ack, slot + 1, mine, preferredName);
+        }
+        ack(res);
+      }, preferredName);
+    }
+
     // ---------- Link rooms and host handover ----------
 
     // Join the room if someone is hosting it, otherwise become its host. If the room's host can't be
@@ -305,7 +320,7 @@
         if (res.ok || res.timeout === 'server' || !(res.notFound || res.timeout)) return ack(res);
         // Someone holds this slot but we can't reach them: skip it.
         if (res.timeout === 'host') return nextSlot();
-        createRoom((hostRes) => {
+        const createHere = () => createRoom((hostRes) => {
           if (stale()) return;
           if (hostRes.ok || !hostRes.taken) return ack(hostRes);
           if (Date.now() > deadline) return nextSlot();
@@ -313,6 +328,14 @@
           dispatch('status', 'Someone just opened the room. Joining them...');
           setTimeout(() => enterRoom(code, ack, preferredName, deadline, slot, mine), 800 + Math.random() * 700);
         }, 0, peerCode, preferredName);
+        // A backup host may still be active after the original ID becomes free. Search it
+        // before opening slot 1 so new invitees don't accidentally split the room.
+        if (slot === 1) return joinExisting(code, (backup) => {
+          if (stale()) return;
+          if (backup.ok || backup.timeout === 'server' || !(backup.notFound || backup.timeout)) return ack(backup);
+          createHere();
+        }, 2, mine, preferredName);
+        createHere();
       }, preferredName);
     }
 
@@ -326,7 +349,7 @@
         .sort((a, b) => a.number - b.number);
       const rank = Math.max(0, others.findIndex((p) => p.id === me));
       const myName = (((lobby && lobby.players) || []).find((p) => p.id === me) || {}).name;
-      dispatch('reconnecting', 'The host left. Reconnecting...');
+      dispatch('reconnecting', 'The host left. Reconnecting to the lobby; the match must be restarted.');
       const [base, slot] = splitSlot(code);
       const mine = ++attempt;
       setTimeout(() => {
@@ -366,7 +389,7 @@
           ack({ ok: false, error: "Couldn't get into the room. Check your connection, then try again or enter a code." });
         }, GIVE_UP_MS);
         if (ev === 'createRoom') return createRoom(answer);
-        if (ev === 'joinRoom') return joinRoom(String(args[0] || '').trim().toUpperCase(), answer);
+        if (ev === 'joinRoom') return joinExisting(String(args[0] || '').trim().toUpperCase(), answer, 1, mine);
         if (ev === 'enterRoom') {
           const name = normaliseRoomName(args[0]);
           if (!name) return answer({ ok: false, error: 'Room names are 2-16 letters, numbers or dashes.' });

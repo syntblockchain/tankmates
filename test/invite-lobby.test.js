@@ -12,6 +12,7 @@ test('lobby keeps the QR and copied invite in sync across room updates and leave
       this.listeners = {};
       this.children = [];
       this.value = '';
+      this.dataset = {};
     }
     addEventListener(event, fn) { this.listeners[event] = fn; }
     replaceChildren(...children) { this.children = children; }
@@ -34,6 +35,8 @@ test('lobby keeps the QR and copied invite in sync across room updates and leave
   const rendered = [];
   const window = {
     TankmatesNet: { createNet: () => socket },
+    Game9KI18n: { t: (key) => key, language: 'en', setLanguage() {} },
+    Game9KMedia: { createMedia: () => ({ updatePlayers() {}, setPeer() {}, stop() {}, active: false }) },
     addEventListener() {},
     renderInviteQR(canvas, link) { assert.equal(canvas, get('invite-qr')); rendered.push(link); },
   };
@@ -43,6 +46,8 @@ test('lobby keeps the QR and copied invite in sync across room updates and leave
       getElementById: get,
       createElement: () => new Element(),
       body: new Element(),
+      documentElement: {},
+      querySelectorAll: () => [],
     },
     location: { origin: 'https://syntblockchain.github.io', pathname: '/tankmates/', search: '' },
     history: { replaceState() {} },
@@ -56,9 +61,9 @@ test('lobby keeps the QR and copied invite in sync across room updates and leave
   get('create-btn').listeners.click();
   const first = 'https://syntblockchain.github.io/tankmates/hcfq';
   assert.equal(get('share-link').value, first);
-  assert.deepEqual(rendered, [first]);
+  assert.deepEqual(rendered, ['https://syntblockchain.github.io/tankmates/', first]);
   handlers.lobbyUpdate(payload('HCFQ'));
-  assert.equal(rendered.length, 1, 'unchanged lobby updates do not regenerate the QR');
+  assert.equal(rendered.length, 2, 'unchanged lobby updates do not regenerate the QR');
   handlers.lobbyUpdate(payload('ABCD'));
   assert.equal(get('share-link').value, 'https://syntblockchain.github.io/tankmates/abcd');
   assert.equal(rendered.at(-1), get('share-link').value);
@@ -67,5 +72,5 @@ test('lobby keeps the QR and copied invite in sync across room updates and leave
   nextRoom = 'HCFQ';
   get('create-btn').listeners.click();
   assert.equal(rendered.at(-1), first);
-  assert.equal(rendered.length, 3);
+  assert.equal(rendered.length, 5);
 });
