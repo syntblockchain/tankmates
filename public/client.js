@@ -14,6 +14,7 @@
   const WALL_COLOR = '#a97d5d'; // RetroTanks wall colour
 
   const $ = (id) => document.getElementById(id);
+  document.body.classList.toggle('touch-device', !!(window.navigator && window.navigator.maxTouchPoints));
   const { t } = window.Game9KI18n;
   const canvas = $('game-canvas');
   const ctx = canvas.getContext('2d');
@@ -46,24 +47,9 @@
   // Media is opt-in; incoming calls carry only the remote player's media.
   let mediaStatus = '';
   let mediaBusy = false;
-  const videos = new Map();
+  const cameraView = window.Game9KCamera.create({ document, t, storage: (() => { try { return localStorage; } catch { return null; } })() });
   const media = window.Game9KMedia.createMedia({
-    onStream(id, stream) {
-      let video = videos.get(id);
-      if (!stream) {
-        if (video) { video.srcObject = null; video.remove(); videos.delete(id); }
-        return;
-      }
-      if (!video) {
-        video = document.createElement('video');
-        video.autoplay = true; video.playsInline = true; video.muted = id === 'local';
-        video.setAttribute('aria-label', id === 'local' ? 'Your camera' : 'Player camera');
-        $('media-videos').appendChild(video); videos.set(id, video);
-      }
-      video.classList.toggle('highlighted', (id === 'local' ? state.playerId : id) === state.highlightId && !!state.highlightId);
-      video.srcObject = stream;
-      video.play().catch(() => {});
-    },
+    onStream(id, stream) { cameraView.setStream(id, stream); },
     onStatus(key) { mediaStatus = key; updateMediaUI(); },
   });
   socket.on('mediaPeer', (peer) => media.setPeer(peer));
@@ -130,11 +116,11 @@
     $('chat-disabled').hidden = settings.chat;
     $('chat-input').disabled = !settings.chat;
     $('chat-send').disabled = !settings.chat;
-    for (const [id, video] of videos) video.classList.toggle('highlighted', !!state.highlightId && (id === 'local' ? state.playerId : id) === state.highlightId);
+    cameraView.setPlayers(state.lobbyPlayers, state.playerId, state.highlightId);
     updateMediaUI();
   }
   $('media-play').addEventListener('click', () => {
-    for (const [id, video] of videos) if (id !== 'local') video.play().catch(() => {});
+    cameraView.playRemote();
   });
   let displayedQR = null;
   function updateInvite(link, inRoom) {
@@ -163,6 +149,7 @@
     if (gameOverInfo) $('game-over-title').textContent = gameOverTitle(gameOverInfo);
     renderSlots();
     updateRoomUI();
+    cameraView.refresh();
     applySoundPrefs();
   }
   $('language-select').addEventListener('change', (e) => { window.Game9KI18n.setLanguage(e.target.value); translateUI(); });
@@ -917,6 +904,7 @@
     if (restricted && (media.active || mediaBusy)) { media.stop(); mediaStatus = 'mediaRestricted'; }
     state.roomCode = payload.roomCode;
     $('media-panel').hidden = false;
+    cameraView.setVisible(true);
     media.updatePlayers(payload.players, state.playerId);
     state.lobbyPlayers = payload.players;
     updateRoomUI();
@@ -948,6 +936,7 @@
     $('game-over').style.display = 'none';
     $('lobby-card').style.display = 'block';
     document.body.classList.remove('in-game');
+    cameraView.setScreen('lobby');
   }
 
   // Directory the game is served from, e.g. "/tankmates/" on GitHub Pages or "/" locally.
@@ -976,6 +965,7 @@
     media.stop();
     mediaStatus = '';
     $('media-panel').hidden = true;
+    cameraView.clear();
     updateMediaUI();
     updateInvite(`${location.origin}${basePath()}`, false);
     renderSlots();
@@ -1505,6 +1495,7 @@
     $('game-over').style.display = 'none';
     $('game-view').style.display = 'flex';
     document.body.classList.add('in-game');
+    cameraView.setScreen('game');
     updateScoreboard(payload.players);
     const { GAME_SECONDS } = window.TankmatesEngine;
     music.start(() => Math.max(0, GAME_SECONDS - (state.ticksLeft * state.tickMs) / 1000));

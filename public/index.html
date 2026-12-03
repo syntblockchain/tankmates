@@ -9,8 +9,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Pixel&display=swap" rel="stylesheet">
   <style>
-    /* Everything shows at 90% of its designed size (canvases still draw at full resolution). */
-    html { zoom: 0.9; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: #0b0d08;
@@ -42,7 +40,6 @@
     .community .invite-qr canvas { width: 160px; }
     .media-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
     .media-row .btn { width: auto; }
-    .media-videos { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
     .room-admin, .chat-panel { margin: 14px 0; padding: 12px; border: 1px solid #6d5b43; border-radius: 8px; text-align: left; }
     .room-admin label, .media-options label { margin-right: 12px; white-space: nowrap; }
     .room-admin select { background: #000; color: #fff; padding: 6px; max-width: 100%; }
@@ -52,15 +49,10 @@
     .chat-form { display: flex; gap: 8px; align-items: center; }
     .chat-form input[type="text"] { flex: 1; min-width: 0; text-align: left; text-transform: none; letter-spacing: 0; }
     .chat-form .btn { width: auto; margin: 0; }
-    .media-videos video { width: 140px; max-width: 40vw; background: #222; border-radius: 6px; }
     .touch-controls { display: none; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0; touch-action: none; }
     .touch-controls button { min-width: 58px; padding: 12px; background: #263421; border: 1px solid #a97d5d; border-radius: 6px; color: white; font-size: 18px; touch-action: none; user-select: none; }
-    @media (pointer: coarse) { .touch-controls { display: flex; } }
-    @media (max-width: 700px) {
-      .hud { display: flex; flex-wrap: wrap; justify-content: center; }
-      .hud-group { flex-wrap: wrap; }
-      .language-bar { position: static; align-self: flex-end; margin-bottom: 8px; }
-    }
+    @media (pointer: coarse), (any-pointer: coarse) { .touch-controls { display: flex; } }
+    body.touch-device .touch-controls { display: flex; }
     /* Hide the logo while playing so the arena sits at the top of the screen. */
     body.in-game header { display: none; }
     /* Dark, heavily blurred woodland camo behind everything, so it doesn't compete with the game. */
@@ -131,8 +123,8 @@
     .error { color: #ff5555; min-height: 20px; margin-top: 10px; }
     .hint { color: #888; margin-top: 10px; }
 
-    /* Zoomed out 10% so more of the battlefield fits on screen. */
-    #game-view { zoom: 0.9; display: none; flex-direction: column; align-items: center; position: relative; }
+    /* Leave vertical space for the camera row on laptop screens. */
+    #game-view { display: none; flex-direction: column; align-items: center; position: relative; width: 100%; max-width: min(1200px, max(400px, calc(166.667vh - 390px))); }
     /* All four score panels sit above the arena: P1 and P2 on the left, P3 and P4 on the right,
        with the countdown centred between them at the same size as the scores. */
     .hud {
@@ -175,19 +167,73 @@
     .score-tag .tag-flag { font-size: 14px; color: #ffd740; font-family: sans-serif; visibility: hidden; }
     canvas { background: #000; border-radius: 6px; image-rendering: pixelated; }
     /* The arena is wider than most game boards; shrink it to fit smaller screens. */
-    #game-canvas { max-width: 100%; height: auto; border-radius: 0; }
+    #game-canvas { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 0; }
 
     #game-over {
       display: none; position: absolute; inset: 40px 0 auto 0; margin: auto;
       width: 320px; background: rgba(0, 0, 0, 0.92);
     }
     #game-over h3 { color: #ffe600; margin-bottom: 12px; }
-    .arena-wrap { position: relative; max-width: 100%; line-height: 0; }
-    /* The line of instructions under the game runs the full width of the page, centred (100vw is
-       scaled by the page's zoom, so it's divided back out). */
-    #game-view > .hint {
-      width: calc(100vw / 0.81); max-width: none; box-sizing: border-box; padding: 0 24px;
-      align-self: center; text-align: center;
+    .arena-wrap { position: relative; width: 100%; max-width: 100%; line-height: 0; }
+    #game-view > .hint { width: 100%; text-align: center; padding: 0 12px; }
+    .camera-dock { width: 100%; max-width: 1200px; }
+    #lobby-camera-dock { max-width: 560px; }
+    .camera-panel { width: 100%; margin: 10px auto; padding: 10px; background: #12160c; border: 1px solid #6d5b43; border-radius: 10px; }
+    .camera-panel[hidden] { display: none; }
+    .camera-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .camera-toolbar strong { margin-right: auto; }
+    .camera-toolbar button { width: auto; margin: 0; padding: 7px 10px; font-size: 12px; }
+    .camera-toolbar button[aria-pressed="true"] { background: #ffe600; color: #000; border-color: #ffe600; }
+    .camera-toolbar button:focus-visible { outline: 2px solid #ffe600; outline-offset: 2px; }
+    .camera-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .camera-slot { position: relative; min-width: 0; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 7px; background: #20291b; border: 1px solid #52604a; }
+    .camera-slot.highlighted { outline-offset: -3px; }
+    .camera-video-mount, .camera-video-mount video { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .camera-video-mount video { object-fit: cover; background: transparent; }
+    .camera-video-mount video.audio-only { opacity: 0; }
+    .camera-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aab49c; font-size: 12px; text-align: center; padding: 8px; }
+    .camera-placeholder[hidden] { display: none; }
+    .camera-caption { position: absolute; z-index: 1; bottom: 0; left: 0; right: 0; padding: 3px 7px; background: rgba(0,0,0,.72); color: #fff; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .camera-panel.popup { position: fixed; z-index: 30; right: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); margin: 0; box-shadow: 0 8px 35px rgba(0,0,0,.75); }
+    .camera-panel.popup .camera-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .camera-panel.popup.collapsed .camera-grid { display: none; }
+    .camera-panel:not(.popup) .popup-only { display: none; }
+    .camera-options summary, .room-admin summary { cursor: pointer; font-weight: bold; }
+    .camera-options { margin: 12px 0; padding: 12px; border: 1px solid #6d5b43; border-radius: 8px; text-align: left; }
+    .camera-options .media-row { justify-content: flex-start; }
+    .camera-options .media-options { margin: 8px 0; }
+    body.touch-device #game-view > .hud { order: 0; }
+    body.touch-device #game-view > .arena-wrap { order: 1; }
+    body.touch-device #game-view > .touch-controls { order: 2; }
+    body.touch-device #game-view > .camera-dock { order: 3; }
+    body.touch-device #game-view > .hint { order: 4; }
+    @media (pointer: coarse), (any-pointer: coarse) {
+      #game-view { max-width: 1200px; }
+      #game-view > .hud { order: 0; }
+      #game-view > .arena-wrap { order: 1; }
+      #game-view > .touch-controls { order: 2; }
+      #game-view > .camera-dock { order: 3; }
+      #game-view > .hint { order: 4; }
+    }
+    @media (max-width: 700px) {
+      body { padding: 14px 10px 20px; }
+      .language-bar { position: static; align-self: flex-end; margin-bottom: 8px; }
+      .card { padding: 14px; }
+      .slots { gap: 4px; }
+      .slot { min-height: 105px; font-size: 11px; }
+      .slot canvas { width: 48px; height: 48px; }
+      .slot .slot-name { font-size: 11px; }
+      .hud { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+      .hud-group { flex-wrap: wrap; justify-content: center; gap: 4px; }
+      .hud-group.right { justify-content: center; }
+      .score-tag.empty { display: none; }
+      .sound-toggles { margin-left: 2px; }
+      .camera-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .camera-panel.popup { width: min(340px, calc(100vw - 20px)); right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); }
+      .camera-toolbar strong { width: 100%; }
+      .touch-controls { gap: 5px; }
+      .touch-controls button { min-width: 44px; padding: 10px; font-size: 15px; }
+      #game-over { width: min(320px, 100%); }
     }
   </style>
 </head>
@@ -231,6 +277,25 @@
     <p class="error" id="error-msg" role="alert"></p>
   </div>
 
+  <div id="lobby-camera-dock" class="camera-dock">
+    <section id="camera-panel" class="camera-panel" aria-label="Player cameras" hidden>
+      <div class="camera-toolbar">
+        <strong data-i18n="playerCameras">Player cameras</strong>
+        <button type="button" class="btn secondary" id="media-toggle" data-i18n="enableMedia">Start sharing</button>
+        <button type="button" class="btn outline" id="camera-dock-btn" aria-pressed="true" data-i18n="cameraDock">Below game</button>
+        <button type="button" class="btn outline" id="camera-popup-btn" aria-pressed="false" data-i18n="cameraPopup">Popup</button>
+        <button type="button" class="btn outline popup-only" id="camera-collapse-btn" aria-expanded="true" data-i18n="collapse">Minimize</button>
+      </div>
+      <p id="media-status" class="hint" role="status"></p>
+      <div id="camera-grid" class="camera-grid">
+        <div class="camera-slot" data-camera-slot="1"><div class="camera-placeholder"></div><div class="camera-video-mount"></div><div class="camera-caption"></div></div>
+        <div class="camera-slot" data-camera-slot="2"><div class="camera-placeholder"></div><div class="camera-video-mount"></div><div class="camera-caption"></div></div>
+        <div class="camera-slot" data-camera-slot="3"><div class="camera-placeholder"></div><div class="camera-video-mount"></div><div class="camera-caption"></div></div>
+        <div class="camera-slot" data-camera-slot="4"><div class="camera-placeholder"></div><div class="camera-video-mount"></div><div class="camera-caption"></div></div>
+      </div>
+    </section>
+  </div>
+
   <div id="game-view">
     <div class="hud">
       <div class="hud-group">
@@ -255,6 +320,7 @@
       </div>
     </div>
     <div class="arena-wrap"><canvas id="game-canvas" width="960" height="576"></canvas></div>
+    <div id="game-camera-dock" class="camera-dock"></div>
     <div class="touch-controls" aria-label="Touch controls">
       <button type="button" data-control="left" aria-label="Turn left">◀</button><button type="button" data-control="forward" aria-label="Drive forward">▲</button><button type="button" data-control="back" aria-label="Reverse">▼</button><button type="button" data-control="right" aria-label="Turn right">▶</button><button type="button" data-control="fire" data-i18n="fire">Fire</button><button type="button" data-control="mine" data-i18n="mine">Mine</button><button type="button" data-control="boost" data-i18n="boost">Boost</button>
     </div>
@@ -274,8 +340,8 @@
       <figcaption id="qr-caption">Scan to open the game on your phone</figcaption>
     </figure>
     <div id="media-panel" hidden>
-      <section class="room-admin" aria-label="Room settings">
-        <strong data-i18n="roomOptions">Room options</strong>
+      <details class="room-admin" aria-label="Room settings">
+        <summary data-i18n="roomOptions">Room options</summary>
         <p id="room-settings-summary" class="hint"></p>
         <div id="admin-controls" hidden>
           <label><input type="checkbox" id="allow-camera"> <span data-i18n="camera">Camera</span></label>
@@ -285,15 +351,15 @@
           <select id="highlight-select"></select></div>
         </div>
         <p id="highlight-notice" role="status"></p>
-      </section>
+      </details>
+      <details class="camera-options">
+        <summary data-i18n="cameraSettings">Camera and microphone settings</summary>
       <div class="media-options"><label><input type="checkbox" id="my-camera" checked> <span data-i18n="myCamera">Share camera</span></label>
         <label><input type="checkbox" id="my-voice" checked> <span data-i18n="myVoice">Share microphone</span></label></div>
-      <div class="media-row"><button type="button" class="btn secondary" id="media-toggle" data-i18n="enableMedia">Enable camera and mic</button>
-        <button type="button" class="btn outline" id="media-play" data-i18n="playMedia">Play remote audio</button>
+      <div class="media-row"><button type="button" class="btn outline" id="media-play" data-i18n="playMedia">Play remote audio</button>
         <label><input type="checkbox" id="segment-toggle"> <span data-i18n="segment">Remove background (MediaPipe)</span></label>
       </div>
-      <p id="media-status" class="hint" role="status"></p>
-      <div id="media-videos" class="media-videos"></div>
+      </details>
       <section class="chat-panel" aria-label="Chat">
         <strong data-i18n="chat">Text chat</strong>
         <ul id="chat-log" class="chat-log" aria-live="polite"></ul>
@@ -312,6 +378,7 @@
   <script src="vendor/qrcode-generator.js?v=__BUILD__"></script>
   <script src="invite-qr.js?v=__BUILD__"></script>
   <script src="media.js?v=__BUILD__"></script>
+  <script src="camera-view.js?v=__BUILD__"></script>
   <script src="i18n.js?v=__BUILD__"></script>
   <script src="client.js?v=__BUILD__"></script>
 </body>
