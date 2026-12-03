@@ -167,7 +167,7 @@
     .score-tag .tag-flag { font-size: 14px; color: #ffd740; font-family: sans-serif; visibility: hidden; }
     canvas { background: #000; border-radius: 6px; image-rendering: pixelated; }
     /* The arena is wider than most game boards; shrink it to fit smaller screens. */
-    #game-canvas { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 0; }
+    #game-canvas { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 0; filter: brightness(1.15) contrast(1.2); }
 
     #game-over {
       display: none; position: absolute; inset: 40px 0 auto 0; margin: auto;
@@ -193,7 +193,7 @@
     .camera-overlay .camera-grid { position: absolute; inset: 0; margin: 0; display: block; pointer-events: none; }
     /* Each active camera fills one quarter of the arena; only the video is translucent. */
     .camera-overlay .camera-slot { position: absolute; width: 50%; height: 50%; aspect-ratio: auto; border-radius: 0; background: transparent; border-color: rgba(255,255,255,.18); }
-    .camera-overlay .camera-slot:not(.camera-idle) .camera-video-mount video { opacity: 0.4; }
+    .camera-overlay .camera-slot:not(.camera-idle) .camera-video-mount video { opacity: 0.3; }
     .camera-overlay .camera-slot:nth-child(1) { top: 0; left: 0; }
     .camera-overlay .camera-slot:nth-child(2) { top: 0; right: 0; }
     .camera-overlay .camera-slot:nth-child(3) { bottom: 0; left: 0; }
