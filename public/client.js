@@ -14,6 +14,7 @@
   const WALL_COLOR = '#a97d5d'; // RetroTanks wall colour
 
   const $ = (id) => document.getElementById(id);
+  const { t } = window.Game9KI18n;
   const canvas = $('game-canvas');
   const ctx = canvas.getContext('2d');
 
@@ -37,7 +38,138 @@
     rafId: null,
     controls: { forward: false, back: false, left: false, right: false, fire: false, mine: false, boost: false },
     mines: [],
+    roomCode: null,
+    roomSettings: { camera: true, voice: true, chat: true },
+    highlightId: null,
   };
+
+  // Media is opt-in; incoming calls carry only the remote player's media.
+  let mediaStatus = '';
+  let mediaBusy = false;
+  const videos = new Map();
+  const media = window.Game9KMedia.createMedia({
+    onStream(id, stream) {
+      let video = videos.get(id);
+      if (!stream) {
+        if (video) { video.srcObject = null; video.remove(); videos.delete(id); }
+        return;
+      }
+      if (!video) {
+        video = document.createElement('video');
+        video.autoplay = true; video.playsInline = true; video.muted = id === 'local';
+        video.setAttribute('aria-label', id === 'local' ? 'Your camera' : 'Player camera');
+        $('media-videos').appendChild(video); videos.set(id, video);
+      }
+      video.classList.toggle('highlighted', (id === 'local' ? state.playerId : id) === state.highlightId && !!state.highlightId);
+      video.srcObject = stream;
+      video.play().catch(() => {});
+    },
+    onStatus(key) { mediaStatus = key; updateMediaUI(); },
+  });
+  socket.on('mediaPeer', (peer) => media.setPeer(peer));
+  window.addEventListener('pagehide', () => media.stop());
+  function updateMediaUI() {
+    const camera = $('my-camera').checked && state.roomSettings.camera;
+    const voice = $('my-voice').checked && state.roomSettings.voice;
+    $('media-toggle').textContent = t(media.active ? 'disableMedia' : 'enableMedia');
+    $('media-toggle').disabled = mediaBusy || (!media.active && !camera && !voice);
+    $('my-camera').disabled = media.active || mediaBusy || !state.roomSettings.camera;
+    $('my-voice').disabled = media.active || mediaBusy || !state.roomSettings.voice;
+    $('segment-toggle').disabled = media.active || mediaBusy || !camera;
+    $('media-status').textContent = mediaStatus ? t(mediaStatus) : '';
+  }
+  ['my-camera', 'my-voice'].forEach((id) => $(id).addEventListener('change', updateMediaUI));
+  $('media-toggle').addEventListener('click', async () => {
+    if (media.active) { media.stop(); mediaStatus = 'mediaStopped'; updateMediaUI(); return; }
+    const video = $('my-camera').checked && state.roomSettings.camera;
+    const audio = $('my-voice').checked && state.roomSettings.voice;
+    if (!video && !audio) { mediaStatus = 'mediaNone'; updateMediaUI(); return; }
+    mediaBusy = true; updateMediaUI();
+    try { await media.start({ video, audio, removeBackground: video && $('segment-toggle').checked }); }
+    catch (err) { console.warn('Media unavailable', err); mediaStatus = video && $('segment-toggle').checked && !/permission|denied|notallowed/i.test(String(err)) ? 'segmentError' : 'mediaError'; }
+    finally { mediaBusy = false; updateMediaUI(); }
+  });
+  for (const key of ['camera', 'voice', 'chat']) {
+    $(`allow-${key}`).addEventListener('change', (e) => socket.emit('roomSettings', { [key]: e.target.checked }));
+  }
+  $('highlight-select').addEventListener('change', (e) => socket.emit('highlight', e.target.value || null));
+  $('chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('chat-input');
+    const text = input.value.trim();
+    if (state.roomSettings.chat && text) { socket.emit('chat', text); input.value = ''; }
+  });
+  $('chat-input').addEventListener('focus', () => releaseControls());
+  socket.on('chatMessage', (message) => {
+    if (!state.roomSettings.chat || !message || typeof message.text !== 'string') return;
+    const line = document.createElement('li');
+    line.textContent = `${message.name}: ${message.text}`;
+    const log = $('chat-log');
+    log.appendChild(line);
+    while (log.children.length > 50) log.firstElementChild.remove();
+    log.scrollTop = log.scrollHeight;
+  });
+  function updateRoomUI() {
+    const settings = state.roomSettings;
+    $('admin-controls').hidden = !state.playerId || state.playerId !== state.hostId;
+    for (const key of ['camera', 'voice', 'chat']) $(`allow-${key}`).checked = settings[key];
+    $('room-settings-summary').textContent = t('settingsSummary', {
+      camera: t(settings.camera ? 'on' : 'off'), voice: t(settings.voice ? 'on' : 'off'), chat: t(settings.chat ? 'on' : 'off'),
+    });
+    const select = $('highlight-select');
+    const options = [null, ...state.lobbyPlayers];
+    select.replaceChildren(...options.map((player) => {
+      const option = document.createElement('option');
+      option.value = player ? player.id : '';
+      option.textContent = player ? player.name : t('noHighlight');
+      return option;
+    }));
+    select.value = state.highlightId || '';
+    const highlighted = state.lobbyPlayers.find((player) => player.id === state.highlightId);
+    $('highlight-notice').textContent = highlighted ? t('highlighted', { name: highlighted.name }) : '';
+    $('chat-disabled').hidden = settings.chat;
+    $('chat-input').disabled = !settings.chat;
+    $('chat-send').disabled = !settings.chat;
+    for (const [id, video] of videos) video.classList.toggle('highlighted', !!state.highlightId && (id === 'local' ? state.playerId : id) === state.highlightId);
+    updateMediaUI();
+  }
+  $('media-play').addEventListener('click', () => {
+    for (const [id, video] of videos) if (id !== 'local') video.play().catch(() => {});
+  });
+  let displayedQR = null;
+  function updateInvite(link, inRoom) {
+    if (displayedQR !== link) { window.renderInviteQR($('invite-qr'), link); displayedQR = link; }
+    $('qr-caption').textContent = t(inRoom ? 'qrRoom' : 'qrHome');
+  }
+  let lastError = '';
+  let lastStatus = '';
+  let lastReconnect = '';
+  let gameOverInfo = null;
+  function translateUI() {
+    document.documentElement.lang = window.Game9KI18n.language;
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    $('language-select').value = window.Game9KI18n.language;
+    $('room-input').placeholder = window.Game9KI18n.language === 'vi' ? 'MÃ' : 'CODE';
+    $('start-btn').textContent = t('start', { count: state.lobbyPlayers.length });
+    $('qr-caption').textContent = t(state.roomCode ? 'qrRoom' : 'qrHome');
+    $('connecting-hint').textContent = t(lastStatus || 'connecting');
+    $('game-home').setAttribute('aria-label', t('backLobby'));
+    $('game-home').title = t('backLobby');
+    $('share-link').setAttribute('aria-label', t('inviteLink'));
+    $('invite-qr').setAttribute('aria-label', t('qrRoom'));
+    $('reconnect-hint').textContent = t(lastReconnect);
+    $('error-msg').textContent = t(lastError);
+    $('game-instructions').textContent = t('instructions', { score: state.winScore || 60 });
+    if (gameOverInfo) $('game-over-title').textContent = gameOverTitle(gameOverInfo);
+    renderSlots();
+    updateRoomUI();
+    applySoundPrefs();
+  }
+  $('language-select').addEventListener('change', (e) => { window.Game9KI18n.setLanguage(e.target.value); translateUI(); });
+  function gameOverTitle({ reason, winnerId, standings }) {
+    const winner = standings.find((p) => p.id === winnerId);
+    return reason === 'win' && winner ? (winner.id === state.playerId ? t('youWin') : t('wins', { name: winner.name })) : t('timeUp');
+  }
 
   // ---------- Sound (all synthesized with Web Audio) ----------
 
@@ -121,11 +253,13 @@
   function applySoundPrefs() {
     if (master) master.gain.value = soundPrefs.sfx ? SFX_GAIN : 0;
     music.setMuted(!soundPrefs.music);
-    [['music-toggle', soundPrefs.music, 'Music'], ['sfx-toggle', soundPrefs.sfx, 'Sound effects']].forEach(([id, on, label]) => {
+    [['music-toggle', soundPrefs.music, 'music'], ['sfx-toggle', soundPrefs.sfx, 'sfx']].forEach(([id, on, key]) => {
       const btn = document.getElementById(id);
+      const label = t(key);
       btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', label);
       btn.classList.toggle('off', !on);
-      btn.title = `${label} ${on ? 'on' : 'off'} (click to turn ${on ? 'off' : 'on'})`;
+      btn.title = t(on ? 'soundOn' : 'soundOff', { name: label });
     });
   }
   [['music-toggle', 'music'], ['sfx-toggle', 'sfx']].forEach(([id, key]) => {
@@ -694,11 +828,12 @@
   // ---------- Lobby UI ----------
 
   function showError(msg) {
-    $('error-msg').textContent = msg || '';
+    lastError = msg || '';
+    $('error-msg').textContent = lastError ? t(lastError) : '';
   }
 
   function playerLabel(p) {
-    return `${p.name}${p.id === state.playerId ? ' (YOU)' : ''}`;
+    return `${p.id === state.highlightId ? '★ ' : ''}${p.name}${p.id === state.playerId ? ` (${t('you')})` : ''}`;
   }
 
   const PREVIEW_PLAYER = { id: 'preview', number: 1, name: '', color: '#cf5353' };
@@ -725,12 +860,13 @@
       const isYou = p && (p.id === state.playerId || p === PREVIEW_PLAYER);
       slot.classList.toggle('filled', !!p);
       slot.classList.toggle('you', !!isYou);
+      slot.classList.toggle('highlighted', !!p && p.id === state.highlightId);
       slot.style.color = p ? p.color : '';
       slot.style.borderColor = p ? p.color : '';
-      slot.querySelector('.slot-name').textContent = p ? (p.name || 'YOU') : 'EMPTY';
+      slot.querySelector('.slot-name').textContent = p ? (p.name || t('you')) : t('empty');
       let tag = '';
       if (p && p !== PREVIEW_PLAYER) {
-        tag = [isYou && '(YOU)', !state.linkRoom && p.id === state.hostId && 'HOST'].filter(Boolean).join(' ');
+        tag = [isYou && `(${t('you')})`, !state.linkRoom && p.id === state.hostId && t('host')].filter(Boolean).join(' ');
       }
       slot.querySelector('.slot-tag').textContent = tag;
     });
@@ -773,7 +909,18 @@
 
   function applyLobby(payload) {
     state.hostId = payload.hostId;
+    const nextSettings = { camera: true, voice: true, chat: true, ...payload.roomSettings };
+    const restricted = (state.roomSettings.camera && !nextSettings.camera) || (state.roomSettings.voice && !nextSettings.voice);
+    state.roomSettings = nextSettings;
+    state.highlightId = payload.highlightId || null;
+    media.setPermissions(nextSettings);
+    if (restricted && (media.active || mediaBusy)) { media.stop(); mediaStatus = 'mediaRestricted'; }
+    state.roomCode = payload.roomCode;
+    $('media-panel').hidden = false;
+    media.updatePlayers(payload.players, state.playerId);
     state.lobbyPlayers = payload.players;
+    updateRoomUI();
+    if (state.playing) updateScoreboard([...state.currPlayers.values()]);
     $('setup-view').style.display = 'none';
     $('room-view').style.display = 'block';
     $('room-code-txt').textContent = payload.roomCode;
@@ -781,14 +928,14 @@
     renderSlots();
     // Any player can start.
     const count = payload.players.length;
-    $('start-btn').textContent = `Start game with ${count} player${count === 1 ? '' : 's'}`;
+    $('start-btn').textContent = t('start', { count });
     $('start-btn').style.display = 'block';
     $('room-code-txt').classList.toggle('long', payload.roomCode.length > 6);
     const inviteLink = shareLink(payload.roomCode);
     if ($('share-link').value !== inviteLink) {
       $('share-link').value = inviteLink;
-      window.renderInviteQR($('invite-qr'), inviteLink);
     }
+    updateInvite(inviteLink, true);
     history.replaceState(null, '', `${basePath()}?room=${encodeURIComponent(payload.roomCode.toLowerCase())}`);
   }
 
@@ -820,7 +967,17 @@
     state.hostId = null;
     state.lobbyPlayers = [];
     $('share-link').value = '';
-    $('invite-qr').width = 0;
+    state.roomCode = null;
+    state.roomSettings = { camera: true, voice: true, chat: true };
+    state.highlightId = null;
+    media.setPermissions(state.roomSettings);
+    $('chat-log').replaceChildren();
+    $('chat-input').value = '';
+    media.stop();
+    mediaStatus = '';
+    $('media-panel').hidden = true;
+    updateMediaUI();
+    updateInvite(`${location.origin}${basePath()}`, false);
     renderSlots();
     $('room-view').style.display = 'none';
     $('setup-view').style.display = 'block';
@@ -831,7 +988,8 @@
   // gets stuck) replaces the attempt in progress.
   function setConnecting(connecting) {
     if (connecting) showError('');
-    $('connecting-hint').textContent = 'Connecting...';
+    lastStatus = '';
+    $('connecting-hint').textContent = t('connecting');
     $('connecting-hint').style.display = connecting ? 'block' : 'none';
   }
 
@@ -886,19 +1044,25 @@
   });
   // Progress through connection steps, so a stuck step is visible instead of a bare "Connecting...".
   socket.on('status', (text) => {
-    if ($('connecting-hint').style.display === 'block') $('connecting-hint').textContent = text;
-    if ($('reconnect-hint').style.display === 'block') $('reconnect-hint').textContent = text;
+    lastStatus = text;
+    if ($('connecting-hint').style.display === 'block') $('connecting-hint').textContent = t(text);
+    if ($('reconnect-hint').style.display === 'block') { lastReconnect = text; $('reconnect-hint').textContent = t(text); }
   });
   socket.on('reconnecting', (message) => {
     showLobby();
     $('start-btn').style.display = 'none';
     showError('');
-    $('reconnect-hint').textContent = message;
+    lastReconnect = message;
+    $('reconnect-hint').textContent = t(message);
     $('reconnect-hint').style.display = 'block';
   });
   socket.on('rejoined', (res) => {
-    $('reconnect-hint').style.display = 'none';
     handleJoinResponse(res);
+    if (res.ok) {
+      lastReconnect = 'Host changed. The room is open; start a new match.';
+      $('reconnect-hint').textContent = t(lastReconnect);
+      $('reconnect-hint').style.display = 'block';
+    } else $('reconnect-hint').style.display = 'none';
   });
 
   $('copy-btn').addEventListener('click', async () => {
@@ -909,8 +1073,8 @@
       input.select();
       document.execCommand('copy');
     }
-    $('copy-btn').textContent = 'Copied!';
-    setTimeout(() => { $('copy-btn').textContent = 'Copy'; }, 1500);
+    $('copy-btn').textContent = t('copied');
+    setTimeout(() => { $('copy-btn').textContent = t('copy'); }, 1500);
   });
 
 
@@ -1293,6 +1457,7 @@
     document.querySelectorAll('.score-tag[data-slot]').forEach((tag) => {
       const p = players.find((pl) => pl.number === Number(tag.dataset.slot));
       tag.classList.toggle('empty', !p);
+      tag.classList.toggle('highlighted', !!p && p.id === state.highlightId);
       if (!p) return;
       tag.style.color = p.color;
       if (!tag.firstChild) {
@@ -1305,6 +1470,7 @@
   }
 
   socket.on('gameStarted', (payload) => {
+    $('reconnect-hint').style.display = 'none';
     state.away = false;
     applyLobby(payload);
     state.arena = payload.arena;
@@ -1318,7 +1484,8 @@
     canvas.width = payload.arena.width;
     canvas.height = payload.arena.height;
     document.querySelectorAll('.hud').forEach((hud) => { hud.style.maxWidth = `${canvas.width}px`; });
-    $('win-score').textContent = payload.winScore;
+    $('game-instructions').textContent = t('instructions', { score: payload.winScore });
+    gameOverInfo = null;
 
     const players = new Map(payload.players.map((p) => [p.id, p]));
     state.prevPlayers = players;
@@ -1395,10 +1562,8 @@
     releaseControls();
     engine.stop();
     if (state.away) return;
-    const winner = standings.find((p) => p.id === winnerId);
-    let title = 'TIME UP!';
-    if (reason === 'win' && winner) title = winner.id === state.playerId ? 'YOU WIN!' : `${winner.name} WINS!`;
-    $('game-over-title').textContent = title;
+    gameOverInfo = { standings, reason, winnerId };
+    $('game-over-title').textContent = gameOverTitle(gameOverInfo);
     renderPlayerList($('standings'), standings, (p) => `${p.score}`);
     $('game-over').style.display = 'block';
     playSound('end');
@@ -1423,7 +1588,7 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    if (!state.playing || (e.target.closest && e.target.closest('.sound-toggle'))) return;
+    if (!state.playing || (e.target.closest && e.target.closest('input, textarea, select, button, [contenteditable]'))) return;
     const control = KEY_TO_CONTROL[e.key];
     if (!control) return;
     e.preventDefault();
@@ -1785,8 +1950,15 @@
     ['#cf5353', '#8286ff', '#fafd00', '#ae66de'].forEach((color, i) => drawTank(g, { number: i + 1, color }, 90 + i * 155, 125, -90, 3));
   }
 
+  // Pointer controls work with multiple fingers and always release on cancellation.
+  document.querySelectorAll('[data-control]').forEach((button) => {
+    const key = button.dataset.control;
+    button.addEventListener('pointerdown', (e) => { e.preventDefault(); button.setPointerCapture(e.pointerId); if (state.playing) setControl(key, true); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((event) => button.addEventListener(event, () => setControl(key, false)));
+  });
   buildSlots();
-  renderSlots();
+  translateUI();
+  updateInvite(`${location.origin}${basePath()}`, false);
   requestAnimationFrame(animateSlots);
   enterRoomFromUrl();
 })();

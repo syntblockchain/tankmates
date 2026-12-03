@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tankmates</title>
+  <title>Game9KTankMates</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cg fill=%22%23cf5353%22%3E%3Crect x=%222%22 y=%223%22 width=%2222%22 height=%226%22/%3E%3Crect x=%222%22 y=%2223%22 width=%2222%22 height=%226%22/%3E%3Crect x=%228%22 y=%229%22 width=%2214%22 height=%2214%22/%3E%3Crect x=%2215%22 y=%2214%22 width=%2216%22 height=%224%22/%3E%3C/g%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,6 +34,33 @@
     #logo-img { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; }
     #logo-img[hidden], #logo[hidden] { display: none; }
     .subtitle { color: #fff; margin-top: 4px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+    .language-bar { position: fixed; top: 10px; right: 12px; z-index: 10; }
+    .language-bar select { background: #12160c; color: #fff; border: 1px solid #a97d5d; padding: 6px; }
+    .community { width: 100%; max-width: 560px; text-align: center; margin: 16px auto; }
+    .community .invite-qr { margin-top: 8px; }
+    .community .invite-qr canvas { width: 160px; }
+    .media-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .media-row .btn { width: auto; }
+    .media-videos { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .room-admin, .chat-panel { margin: 14px 0; padding: 12px; border: 1px solid #6d5b43; border-radius: 8px; text-align: left; }
+    .room-admin label, .media-options label { margin-right: 12px; white-space: nowrap; }
+    .room-admin select { background: #000; color: #fff; padding: 6px; max-width: 100%; }
+    .highlighted { outline: 3px solid #ffe600 !important; outline-offset: 2px; }
+    #highlight-notice { color: #ffe600; }
+    .chat-log { max-height: 150px; overflow-y: auto; list-style: none; background: #000; padding: 8px; overflow-wrap: anywhere; }
+    .chat-form { display: flex; gap: 8px; align-items: center; }
+    .chat-form input[type="text"] { flex: 1; min-width: 0; text-align: left; text-transform: none; letter-spacing: 0; }
+    .chat-form .btn { width: auto; margin: 0; }
+    .media-videos video { width: 140px; max-width: 40vw; background: #222; border-radius: 6px; }
+    .touch-controls { display: none; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0; touch-action: none; }
+    .touch-controls button { min-width: 58px; padding: 12px; background: #263421; border: 1px solid #a97d5d; border-radius: 6px; color: white; font-size: 18px; touch-action: none; user-select: none; }
+    @media (pointer: coarse) { .touch-controls { display: flex; } }
+    @media (max-width: 700px) {
+      .hud { display: flex; flex-wrap: wrap; justify-content: center; }
+      .hud-group { flex-wrap: wrap; }
+      .language-bar { position: static; align-self: flex-end; margin-bottom: 8px; }
+    }
     /* Hide the logo while playing so the arena sits at the top of the screen. */
     body.in-game header { display: none; }
     /* Dark, heavily blurred woodland camo behind everything, so it doesn't compete with the game. */
@@ -165,45 +192,39 @@
   </style>
 </head>
 <body>
+  <div class="language-bar"><label for="language-select" class="sr-only">Language / Ngôn ngữ</label>
+    <select id="language-select" aria-label="Language / Ngôn ngữ"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+  </div>
   <header>
-    <!-- Drop your logo at assets/image/tankmates-logo.png; the text title shows until it exists. -->
-    <h1>
-      <img id="logo-img" src="assets/image/tankmates-logo.png" alt="Tankmates" hidden
-        onload="this.hidden = false; document.getElementById('logo').hidden = true;">
-      <span id="logo">TANKMATES</span>
-    </h1>
-    <p class="subtitle">Online multiplayer for up to 4 mates</p>
+    <h1 id="logo">Game9KTankMates</h1>
+    <p class="subtitle" data-i18n="subtitle">Online multiplayer for up to 4 mates</p>
   </header>
 
   <div id="lobby-card" class="card">
     <div class="slots" id="slots"></div>
 
     <div id="setup-view">
-      <button class="btn" id="create-btn">Create Room</button>
-      <div class="or">- OR -</div>
+      <button class="btn" id="create-btn" data-i18n="create">Create Room</button>
+      <div class="or" data-i18n="or">- OR -</div>
       <input type="text" id="room-input" maxlength="4" placeholder="CODE" autocomplete="off">
-      <button class="btn secondary" id="join-btn">Join Room</button>
+      <button class="btn secondary" id="join-btn" data-i18n="join">Join Room</button>
     </div>
     <p class="hint" id="connecting-hint" style="display:none;">Connecting...</p>
 
     <div id="room-view" style="display:none;">
       <button class="btn" id="start-btn">Start Game</button>
-      <button class="btn outline link-only" id="home-btn">Create or join a new room</button>
+      <button class="btn outline link-only" id="home-btn" data-i18n="newRoom">Create or join a new room</button>
       <p class="hint" id="reconnect-hint" style="display:none;"></p>
       <!-- Room code details are hidden for link rooms like /tankmates/mate -->
       <div class="room-details">
-        <div class="room-label">Room Code</div>
+        <div class="room-label" data-i18n="roomCode">Room Code</div>
         <div class="room-display" id="room-code-txt">----</div>
         <div class="share">
           <input type="text" id="share-link" readonly aria-label="Invite link">
-          <button class="btn secondary" id="copy-btn">Copy</button>
+          <button class="btn secondary" id="copy-btn" data-i18n="copy">Copy</button>
         </div>
-        <figure class="invite-qr">
-          <canvas id="invite-qr" role="img" aria-label="QR code for the invite link"></canvas>
-          <figcaption>Scan to join on your phone</figcaption>
-        </figure>
-        <p class="hint share-hint">Send this link to your mates. They join straight away, no code needed.</p>
-        <button class="btn ghost" id="leave-btn">Leave Room</button>
+        <p class="hint share-hint" data-i18n="shareHint">Send this link to your mates. They join straight away, no code needed.</p>
+        <button class="btn ghost" id="leave-btn" data-i18n="leave">Leave Room</button>
       </div>
     </div>
 
@@ -234,15 +255,54 @@
       </div>
     </div>
     <div class="arena-wrap"><canvas id="game-canvas" width="960" height="576"></canvas></div>
-    <p class="hint">Arrow keys or WASD to drive, hold Shift for top speed, Space or Enter to fire, X to drop a landmine. Grab the flag and hold it: 1 point a second, 2 per hit. First to <span id="win-score">60</span> wins.</p>
+    <div class="touch-controls" aria-label="Touch controls">
+      <button type="button" data-control="left" aria-label="Turn left">◀</button><button type="button" data-control="forward" aria-label="Drive forward">▲</button><button type="button" data-control="back" aria-label="Reverse">▼</button><button type="button" data-control="right" aria-label="Turn right">▶</button><button type="button" data-control="fire" data-i18n="fire">Fire</button><button type="button" data-control="mine" data-i18n="mine">Mine</button><button type="button" data-control="boost" data-i18n="boost">Boost</button>
+    </div>
+    <p class="hint" id="game-instructions">Arrow keys or WASD to drive, hold Shift for top speed, Space or Enter to fire, X to drop a landmine. Grab the flag and hold it: 1 point a second, 2 per hit. First to <span id="win-score">60</span> wins.</p>
 
     <div id="game-over" class="card">
       <h3 id="game-over-title">GAME OVER</h3>
       <ul class="player-list" id="standings"></ul>
-      <button class="btn" id="again-btn">Play Again</button>
-      <button class="btn ghost" id="exit-btn">Back to Lobby</button>
+      <button class="btn" id="again-btn" data-i18n="again">Play Again</button>
+      <button class="btn ghost" id="exit-btn" data-i18n="backLobby">Back to Lobby</button>
     </div>
   </div>
+
+  <section class="community" aria-label="Invite and video">
+    <figure class="invite-qr">
+      <canvas id="invite-qr" role="img" aria-label="QR code for the invite link"></canvas>
+      <figcaption id="qr-caption">Scan to open the game on your phone</figcaption>
+    </figure>
+    <div id="media-panel" hidden>
+      <section class="room-admin" aria-label="Room settings">
+        <strong data-i18n="roomOptions">Room options</strong>
+        <p id="room-settings-summary" class="hint"></p>
+        <div id="admin-controls" hidden>
+          <label><input type="checkbox" id="allow-camera"> <span data-i18n="camera">Camera</span></label>
+          <label><input type="checkbox" id="allow-voice"> <span data-i18n="voice">Voice</span></label>
+          <label><input type="checkbox" id="allow-chat"> <span data-i18n="chat">Text chat</span></label>
+          <div><label for="highlight-select" data-i18n="highlightPlayer">Highlight player</label>
+          <select id="highlight-select"></select></div>
+        </div>
+        <p id="highlight-notice" role="status"></p>
+      </section>
+      <div class="media-options"><label><input type="checkbox" id="my-camera" checked> <span data-i18n="myCamera">Share camera</span></label>
+        <label><input type="checkbox" id="my-voice" checked> <span data-i18n="myVoice">Share microphone</span></label></div>
+      <div class="media-row"><button type="button" class="btn secondary" id="media-toggle" data-i18n="enableMedia">Enable camera and mic</button>
+        <button type="button" class="btn outline" id="media-play" data-i18n="playMedia">Play remote audio</button>
+        <label><input type="checkbox" id="segment-toggle"> <span data-i18n="segment">Remove background (MediaPipe)</span></label>
+      </div>
+      <p id="media-status" class="hint" role="status"></p>
+      <div id="media-videos" class="media-videos"></div>
+      <section class="chat-panel" aria-label="Chat">
+        <strong data-i18n="chat">Text chat</strong>
+        <ul id="chat-log" class="chat-log" aria-live="polite"></ul>
+        <p id="chat-disabled" class="hint" data-i18n="chatDisabled" hidden>Chat is disabled by the host.</p>
+        <form id="chat-form" class="chat-form"><input id="chat-input" type="text" maxlength="280" autocomplete="off" aria-label="Chat message">
+          <button type="submit" id="chat-send" class="btn secondary" data-i18n="send">Send</button></form>
+      </section>
+    </div>
+  </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="config.js?v=__BUILD__"></script>
@@ -251,6 +311,8 @@
   <script src="net.js?v=__BUILD__"></script>
   <script src="vendor/qrcode-generator.js?v=__BUILD__"></script>
   <script src="invite-qr.js?v=__BUILD__"></script>
+  <script src="media.js?v=__BUILD__"></script>
+  <script src="i18n.js?v=__BUILD__"></script>
   <script src="client.js?v=__BUILD__"></script>
 </body>
 </html>
