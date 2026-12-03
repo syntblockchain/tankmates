@@ -43,6 +43,15 @@
     .media-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
     .media-row .btn { width: auto; }
     .media-videos { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .room-admin, .chat-panel { margin: 14px 0; padding: 12px; border: 1px solid #6d5b43; border-radius: 8px; text-align: left; }
+    .room-admin label, .media-options label { margin-right: 12px; white-space: nowrap; }
+    .room-admin select { background: #000; color: #fff; padding: 6px; max-width: 100%; }
+    .highlighted { outline: 3px solid #ffe600 !important; outline-offset: 2px; }
+    #highlight-notice { color: #ffe600; }
+    .chat-log { max-height: 150px; overflow-y: auto; list-style: none; background: #000; padding: 8px; overflow-wrap: anywhere; }
+    .chat-form { display: flex; gap: 8px; align-items: center; }
+    .chat-form input[type="text"] { flex: 1; min-width: 0; text-align: left; text-transform: none; letter-spacing: 0; }
+    .chat-form .btn { width: auto; margin: 0; }
     .media-videos video { width: 140px; max-width: 40vw; background: #222; border-radius: 6px; }
     .touch-controls { display: none; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0; touch-action: none; }
     .touch-controls button { min-width: 58px; padding: 12px; background: #263421; border: 1px solid #a97d5d; border-radius: 6px; color: white; font-size: 18px; touch-action: none; user-select: none; }
@@ -265,12 +274,33 @@
       <figcaption id="qr-caption">Scan to open the game on your phone</figcaption>
     </figure>
     <div id="media-panel" hidden>
+      <section class="room-admin" aria-label="Room settings">
+        <strong data-i18n="roomOptions">Room options</strong>
+        <p id="room-settings-summary" class="hint"></p>
+        <div id="admin-controls" hidden>
+          <label><input type="checkbox" id="allow-camera"> <span data-i18n="camera">Camera</span></label>
+          <label><input type="checkbox" id="allow-voice"> <span data-i18n="voice">Voice</span></label>
+          <label><input type="checkbox" id="allow-chat"> <span data-i18n="chat">Text chat</span></label>
+          <div><label for="highlight-select" data-i18n="highlightPlayer">Highlight player</label>
+          <select id="highlight-select"></select></div>
+        </div>
+        <p id="highlight-notice" role="status"></p>
+      </section>
+      <div class="media-options"><label><input type="checkbox" id="my-camera" checked> <span data-i18n="myCamera">Share camera</span></label>
+        <label><input type="checkbox" id="my-voice" checked> <span data-i18n="myVoice">Share microphone</span></label></div>
       <div class="media-row"><button type="button" class="btn secondary" id="media-toggle" data-i18n="enableMedia">Enable camera and mic</button>
         <button type="button" class="btn outline" id="media-play" data-i18n="playMedia">Play remote audio</button>
         <label><input type="checkbox" id="segment-toggle"> <span data-i18n="segment">Remove background (MediaPipe)</span></label>
       </div>
       <p id="media-status" class="hint" role="status"></p>
       <div id="media-videos" class="media-videos"></div>
+      <section class="chat-panel" aria-label="Chat">
+        <strong data-i18n="chat">Text chat</strong>
+        <ul id="chat-log" class="chat-log" aria-live="polite"></ul>
+        <p id="chat-disabled" class="hint" data-i18n="chatDisabled" hidden>Chat is disabled by the host.</p>
+        <form id="chat-form" class="chat-form"><input id="chat-input" type="text" maxlength="280" autocomplete="off" aria-label="Chat message">
+          <button type="submit" id="chat-send" class="btn secondary" data-i18n="send">Send</button></form>
+      </section>
     </div>
   </section>
 

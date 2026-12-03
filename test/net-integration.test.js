@@ -70,7 +70,29 @@ test('a late player joins the running game and surviving players reconnect after
   try {
     const created = await emit(host, 'createRoom');
     assert.equal(created.ok, true);
-    assert.equal((await emit(guest, 'joinRoom', created.roomCode)).ok, true);
+    const guestJoin = await emit(guest, 'joinRoom', created.roomCode);
+    assert.equal(guestJoin.ok, true);
+    // Guests cannot alter room policy. The host's later update exposes the authoritative state.
+    guest.emit('roomSettings', { voice: false });
+    await new Promise((resolve) => setImmediate(resolve));
+    const settingsUpdate = wait(guest, 'lobbyUpdate');
+    host.emit('roomSettings', { camera: false, chat: false });
+    const settings = await settingsUpdate;
+    assert.deepEqual(settings.roomSettings, { camera: false, voice: true, chat: false });
+    const highlightUpdate = wait(guest, 'lobbyUpdate');
+    host.emit('highlight', guestJoin.playerId);
+    assert.equal((await highlightUpdate).highlightId, guestJoin.playerId);
+    const chatEnabled = wait(guest, 'lobbyUpdate');
+    host.emit('roomSettings', { chat: true });
+    await chatEnabled;
+    const chatMessage = wait(host, 'chatMessage');
+    guest.emit('chat', 'Hello!');
+    const message = await chatMessage;
+    assert.equal(message.playerId, guestJoin.playerId);
+    assert.equal(message.text, 'Hello!');
+    const chatDisabled = wait(guest, 'lobbyUpdate');
+    host.emit('roomSettings', { chat: false });
+    await chatDisabled;
     const started = wait(guest, 'gameStarted');
     host.emit('startGame');
     await started;
@@ -86,6 +108,9 @@ test('a late player joins the running game and surviving players reconnect after
     const [first, second] = await recovered;
     assert.equal(first.roomCode, created.roomCode);
     assert.equal(second.roomCode, created.roomCode);
+    assert.deepEqual(first.roomSettings, { camera: false, voice: true, chat: false });
+    assert.deepEqual(second.roomSettings, first.roomSettings);
+    assert.equal(first.highlightId, first.playerId);
     assert.equal([guest.isHost, late.isHost].filter(Boolean).length, 1);
     // Emulate a surviving backup host after the primary peer ID has become free.
     const id = `tankmates-v1-${created.roomCode}`;

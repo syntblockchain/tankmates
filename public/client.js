@@ -39,6 +39,8 @@
     controls: { forward: false, back: false, left: false, right: false, fire: false, mine: false, boost: false },
     mines: [],
     roomCode: null,
+    roomSettings: { camera: true, voice: true, chat: true },
+    highlightId: null,
   };
 
   // Media is opt-in; incoming calls carry only the remote player's media.
@@ -58,6 +60,7 @@
         video.setAttribute('aria-label', id === 'local' ? 'Your camera' : 'Player camera');
         $('media-videos').appendChild(video); videos.set(id, video);
       }
+      video.classList.toggle('highlighted', (id === 'local' ? state.playerId : id) === state.highlightId && !!state.highlightId);
       video.srcObject = stream;
       video.play().catch(() => {});
     },
@@ -66,18 +69,70 @@
   socket.on('mediaPeer', (peer) => media.setPeer(peer));
   window.addEventListener('pagehide', () => media.stop());
   function updateMediaUI() {
+    const camera = $('my-camera').checked && state.roomSettings.camera;
+    const voice = $('my-voice').checked && state.roomSettings.voice;
     $('media-toggle').textContent = t(media.active ? 'disableMedia' : 'enableMedia');
-    $('media-toggle').disabled = mediaBusy;
-    $('segment-toggle').disabled = media.active || mediaBusy;
+    $('media-toggle').disabled = mediaBusy || (!media.active && !camera && !voice);
+    $('my-camera').disabled = media.active || mediaBusy || !state.roomSettings.camera;
+    $('my-voice').disabled = media.active || mediaBusy || !state.roomSettings.voice;
+    $('segment-toggle').disabled = media.active || mediaBusy || !camera;
     $('media-status').textContent = mediaStatus ? t(mediaStatus) : '';
   }
+  ['my-camera', 'my-voice'].forEach((id) => $(id).addEventListener('change', updateMediaUI));
   $('media-toggle').addEventListener('click', async () => {
     if (media.active) { media.stop(); mediaStatus = 'mediaStopped'; updateMediaUI(); return; }
+    const video = $('my-camera').checked && state.roomSettings.camera;
+    const audio = $('my-voice').checked && state.roomSettings.voice;
+    if (!video && !audio) { mediaStatus = 'mediaNone'; updateMediaUI(); return; }
     mediaBusy = true; updateMediaUI();
-    try { await media.start($('segment-toggle').checked); }
-    catch (err) { console.warn('Media unavailable', err); mediaStatus = $('segment-toggle').checked && !/permission|denied|notallowed/i.test(String(err)) ? 'segmentError' : 'mediaError'; }
+    try { await media.start({ video, audio, removeBackground: video && $('segment-toggle').checked }); }
+    catch (err) { console.warn('Media unavailable', err); mediaStatus = video && $('segment-toggle').checked && !/permission|denied|notallowed/i.test(String(err)) ? 'segmentError' : 'mediaError'; }
     finally { mediaBusy = false; updateMediaUI(); }
   });
+  for (const key of ['camera', 'voice', 'chat']) {
+    $(`allow-${key}`).addEventListener('change', (e) => socket.emit('roomSettings', { [key]: e.target.checked }));
+  }
+  $('highlight-select').addEventListener('change', (e) => socket.emit('highlight', e.target.value || null));
+  $('chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('chat-input');
+    const text = input.value.trim();
+    if (state.roomSettings.chat && text) { socket.emit('chat', text); input.value = ''; }
+  });
+  $('chat-input').addEventListener('focus', () => releaseControls());
+  socket.on('chatMessage', (message) => {
+    if (!state.roomSettings.chat || !message || typeof message.text !== 'string') return;
+    const line = document.createElement('li');
+    line.textContent = `${message.name}: ${message.text}`;
+    const log = $('chat-log');
+    log.appendChild(line);
+    while (log.children.length > 50) log.firstElementChild.remove();
+    log.scrollTop = log.scrollHeight;
+  });
+  function updateRoomUI() {
+    const settings = state.roomSettings;
+    $('admin-controls').hidden = !state.playerId || state.playerId !== state.hostId;
+    for (const key of ['camera', 'voice', 'chat']) $(`allow-${key}`).checked = settings[key];
+    $('room-settings-summary').textContent = t('settingsSummary', {
+      camera: t(settings.camera ? 'on' : 'off'), voice: t(settings.voice ? 'on' : 'off'), chat: t(settings.chat ? 'on' : 'off'),
+    });
+    const select = $('highlight-select');
+    const options = [null, ...state.lobbyPlayers];
+    select.replaceChildren(...options.map((player) => {
+      const option = document.createElement('option');
+      option.value = player ? player.id : '';
+      option.textContent = player ? player.name : t('noHighlight');
+      return option;
+    }));
+    select.value = state.highlightId || '';
+    const highlighted = state.lobbyPlayers.find((player) => player.id === state.highlightId);
+    $('highlight-notice').textContent = highlighted ? t('highlighted', { name: highlighted.name }) : '';
+    $('chat-disabled').hidden = settings.chat;
+    $('chat-input').disabled = !settings.chat;
+    $('chat-send').disabled = !settings.chat;
+    for (const [id, video] of videos) video.classList.toggle('highlighted', !!state.highlightId && (id === 'local' ? state.playerId : id) === state.highlightId);
+    updateMediaUI();
+  }
   $('media-play').addEventListener('click', () => {
     for (const [id, video] of videos) if (id !== 'local') video.play().catch(() => {});
   });
@@ -107,7 +162,7 @@
     $('game-instructions').textContent = t('instructions', { score: state.winScore || 60 });
     if (gameOverInfo) $('game-over-title').textContent = gameOverTitle(gameOverInfo);
     renderSlots();
-    updateMediaUI();
+    updateRoomUI();
     applySoundPrefs();
   }
   $('language-select').addEventListener('change', (e) => { window.Game9KI18n.setLanguage(e.target.value); translateUI(); });
@@ -778,7 +833,7 @@
   }
 
   function playerLabel(p) {
-    return `${p.name}${p.id === state.playerId ? ` (${t('you')})` : ''}`;
+    return `${p.id === state.highlightId ? '★ ' : ''}${p.name}${p.id === state.playerId ? ` (${t('you')})` : ''}`;
   }
 
   const PREVIEW_PLAYER = { id: 'preview', number: 1, name: '', color: '#cf5353' };
@@ -805,6 +860,7 @@
       const isYou = p && (p.id === state.playerId || p === PREVIEW_PLAYER);
       slot.classList.toggle('filled', !!p);
       slot.classList.toggle('you', !!isYou);
+      slot.classList.toggle('highlighted', !!p && p.id === state.highlightId);
       slot.style.color = p ? p.color : '';
       slot.style.borderColor = p ? p.color : '';
       slot.querySelector('.slot-name').textContent = p ? (p.name || t('you')) : t('empty');
@@ -853,10 +909,18 @@
 
   function applyLobby(payload) {
     state.hostId = payload.hostId;
+    const nextSettings = { camera: true, voice: true, chat: true, ...payload.roomSettings };
+    const restricted = (state.roomSettings.camera && !nextSettings.camera) || (state.roomSettings.voice && !nextSettings.voice);
+    state.roomSettings = nextSettings;
+    state.highlightId = payload.highlightId || null;
+    media.setPermissions(nextSettings);
+    if (restricted && (media.active || mediaBusy)) { media.stop(); mediaStatus = 'mediaRestricted'; }
     state.roomCode = payload.roomCode;
     $('media-panel').hidden = false;
     media.updatePlayers(payload.players, state.playerId);
     state.lobbyPlayers = payload.players;
+    updateRoomUI();
+    if (state.playing) updateScoreboard([...state.currPlayers.values()]);
     $('setup-view').style.display = 'none';
     $('room-view').style.display = 'block';
     $('room-code-txt').textContent = payload.roomCode;
@@ -904,6 +968,11 @@
     state.lobbyPlayers = [];
     $('share-link').value = '';
     state.roomCode = null;
+    state.roomSettings = { camera: true, voice: true, chat: true };
+    state.highlightId = null;
+    media.setPermissions(state.roomSettings);
+    $('chat-log').replaceChildren();
+    $('chat-input').value = '';
     media.stop();
     mediaStatus = '';
     $('media-panel').hidden = true;
@@ -1388,6 +1457,7 @@
     document.querySelectorAll('.score-tag[data-slot]').forEach((tag) => {
       const p = players.find((pl) => pl.number === Number(tag.dataset.slot));
       tag.classList.toggle('empty', !p);
+      tag.classList.toggle('highlighted', !!p && p.id === state.highlightId);
       if (!p) return;
       tag.style.color = p.color;
       if (!tag.firstChild) {
@@ -1518,7 +1588,7 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    if (!state.playing || (e.target.closest && e.target.closest('.sound-toggle'))) return;
+    if (!state.playing || (e.target.closest && e.target.closest('input, textarea, select, button, [contenteditable]'))) return;
     const control = KEY_TO_CONTROL[e.key];
     if (!control) return;
     e.preventDefault();

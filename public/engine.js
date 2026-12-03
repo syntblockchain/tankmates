@@ -196,6 +196,10 @@
       this.shuffleMap = hooks.shuffleMap !== false;
       this.random = hooks.random || Math.random;
       this.hostId = null;
+      const settings = hooks.roomSettings || {};
+      this.roomSettings = { camera: settings.camera !== false, voice: settings.voice !== false, chat: settings.chat !== false };
+      this.highlightId = null;
+      this.pendingHighlightName = hooks.highlightName || null;
       this.players = new Map();
       this.bullets = [];
       this.mines = [];
@@ -236,6 +240,10 @@
       const player = { id, number, name, color: PLAYER_COLORS[number - 1], score: 0 };
       this.resetPlayer(player);
       this.players.set(id, player);
+      if (preferredName && preferredName === this.pendingHighlightName && name === preferredName) {
+        this.highlightId = id;
+        this.pendingHighlightName = null;
+      }
       // Mid-game joiners drop in at a free spawn, briefly protected.
       if (this.started) this.respawn(player);
       if (!this.hostId) this.hostId = id;
@@ -250,6 +258,7 @@
     leave(id) {
       const leaver = this.players.get(id);
       if (!this.players.delete(id)) return;
+      if (this.highlightId === id) this.highlightId = null;
       if (leaver.hasFlag) this.respawnFlag();
       this.bullets = this.bullets.filter((b) => b.owner !== id);
       this.mines = this.mines.filter((m) => m.owner !== id);
@@ -259,6 +268,38 @@
       }
       if (this.hostId === id) this.hostId = this.players.keys().next().value;
       this.broadcastLobby();
+    }
+
+    // The host validates every room-wide setting and highlight change.
+    setRoomSettings(id, changes) {
+      if (id !== this.hostId || !changes || typeof changes !== 'object') return false;
+      let changed = false;
+      for (const key of ['camera', 'voice', 'chat']) {
+        if (typeof changes[key] === 'boolean' && this.roomSettings[key] !== changes[key]) {
+          this.roomSettings[key] = changes[key];
+          changed = true;
+        }
+      }
+      if (changed) this.broadcastLobby();
+      return changed;
+    }
+
+    setHighlight(id, playerId) {
+      if (id !== this.hostId || (playerId !== null && !this.players.has(playerId))) return false;
+      this.pendingHighlightName = null;
+      if (this.highlightId === playerId) return true;
+      this.highlightId = playerId;
+      this.broadcastLobby();
+      return true;
+    }
+
+    chat(id, text) {
+      const player = this.players.get(id);
+      if (!player || !this.roomSettings.chat || typeof text !== 'string') return false;
+      const message = text.trim();
+      if (!message || message.length > 280) return false;
+      this.broadcast('chatMessage', { playerId: id, name: player.name, text: message });
+      return true;
     }
 
     // Any player in the room can start (or restart) the game.
@@ -339,6 +380,8 @@
         roomCode: this.code,
         hostId: this.hostId,
         started: this.started,
+        roomSettings: { ...this.roomSettings },
+        highlightId: this.highlightId,
         players: [...this.players.values()].map(serializePlayer).sort((a, b) => a.number - b.number),
       };
     }

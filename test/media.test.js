@@ -45,7 +45,7 @@ test('media is opt-in, calls room peers only, and stops all local tracks', async
   flush();
   assert.equal(captures, 0);
   assert.equal(peer.calls.length, 0);
-  await media.start(false);
+  await media.start({ video: true, audio: true });
   assert.equal(peer.calls.length, 1);
   assert.equal(peer.calls[0].peer, 'other');
   assert.equal(peer.calls[0].stream, stream);
@@ -82,7 +82,7 @@ test('rejects incoming media from strangers and closes streams on peer change', 
 test('leaving while permission is pending stops newly granted tracks', async () => {
   let grant;
   const { media } = setup(() => new Promise((resolve) => { grant = resolve; }));
-  const pending = media.start(false);
+  const pending = media.start({ video: true, audio: true });
   media.stop();
   const tracks = [track(), track()];
   grant({ getTracks: () => tracks });

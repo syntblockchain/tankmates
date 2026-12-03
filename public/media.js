@@ -21,6 +21,8 @@
     let outgoing = null;
     let segmenter = null;
     let processing = false;
+    let permissions = { camera: true, voice: true };
+    const remoteStreams = new Map();
     let generation = 0;
     const sent = new Map();
     const received = new Map();
@@ -34,6 +36,7 @@
       sent.clear();
       for (const id of received.keys()) onStream(id, null);
       received.clear();
+      remoteStreams.clear();
     }
     function setPeer(next) {
       closeCalls();
@@ -43,7 +46,7 @@
       if (!peer) return;
       const boundPeer = peer;
       peer.on('call', (call) => {
-        if (peer !== boundPeer || call.peer === localId) return call.close();
+        if (peer !== boundPeer || call.peer === localId || (!permissions.camera && !permissions.voice)) return call.close();
         if (roster.has(call.peer)) return accept(call);
         // An offer can arrive before the room roster on another connection.
         // Never answer it until the host has confirmed the caller is a player.
@@ -58,13 +61,18 @@
       if (previous) previous.close();
       received.set(call.peer, call);
       call.on('stream', (stream) => {
-        if (received.get(call.peer) === call) onStream(call.peer, stream);
+        if (received.get(call.peer) === call) {
+          remoteStreams.set(call.peer, stream);
+          applyRemotePermissions(stream);
+          if (stream.addEventListener) stream.addEventListener('addtrack', () => applyRemotePermissions(stream));
+          onStream(call.peer, stream);
+        }
       });
       call.on('close', () => {
-        if (received.get(call.peer) === call) { received.delete(call.peer); onStream(call.peer, null); }
+        if (received.get(call.peer) === call) { received.delete(call.peer); remoteStreams.delete(call.peer); onStream(call.peer, null); }
       });
       call.on('error', () => {
-        if (received.get(call.peer) === call) { received.delete(call.peer); onStream(call.peer, null); }
+        if (received.get(call.peer) === call) { received.delete(call.peer); remoteStreams.delete(call.peer); onStream(call.peer, null); }
         onStatus('mediaConnectionError');
       });
       // Calls are one-way; each consenting sender calls independently.
@@ -95,20 +103,34 @@
         }
       }
       for (const [player, call] of sent) if (!roster.has(player)) { sent.delete(player); call.close(); }
-      for (const [player, call] of received) if (!roster.has(player)) { received.delete(player); call.close(); onStream(player, null); }
+      for (const [player, call] of received) if (!roster.has(player)) { received.delete(player); remoteStreams.delete(player); call.close(); onStream(player, null); }
       // Let roster announcements reach all participants before initiating calls.
       setTimeout(sync, 600);
     }
-    async function start(removeBackground) {
+    function applyRemotePermissions(stream) {
+      if (!stream.getTracks) return;
+      for (const track of stream.getTracks()) {
+        if (track.kind === 'video') track.enabled = permissions.camera;
+        if (track.kind === 'audio') track.enabled = permissions.voice;
+      }
+    }
+    function setPermissions(settings) {
+      permissions = { camera: settings.camera !== false, voice: settings.voice !== false };
+      for (const stream of remoteStreams.values()) applyRemotePermissions(stream);
+    }
+    async function start({ video, audio, removeBackground } = {}) {
+      video = video === true && permissions.camera;
+      audio = audio === true && permissions.voice;
+      if (!video && !audio) throw new Error('No media allowed');
       const token = ++generation;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Camera unavailable');
       let stream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        stream = await navigator.mediaDevices.getUserMedia({ video, audio });
         if (token !== generation) { stream.getTracks().forEach((track) => track.stop()); return; }
         raw = stream;
         outgoing = stream;
-        if (removeBackground) {
+        if (removeBackground && video) {
           await loadModel();
           if (token !== generation) return;
           const video = document.createElement('video');
@@ -166,7 +188,7 @@
       if (segmenter) { segmenter.close(); segmenter = null; }
       onStream('local', null);
     }
-    return { setPeer, updatePlayers, start, stop, get active() { return !!raw; } };
+    return { setPeer, updatePlayers, setPermissions, start, stop, get active() { return !!raw; } };
   }
   root.Game9KMedia = { createMedia };
 }(window));

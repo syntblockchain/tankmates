@@ -150,10 +150,13 @@
           }
           return;
         }
-        if (!conns.has(id)) return;
+        if (conns.get(id) !== conn) return;
         const args = Array.isArray(msg.args) ? msg.args : [];
         if (msg.ev === 'startGame') room.start(id);
         else if (msg.ev === 'input') room.input(id, args[0]);
+        else if (msg.ev === 'roomSettings') room.setRoomSettings(id, args[0]);
+        else if (msg.ev === 'highlight') room.setHighlight(id, args[0]);
+        else if (msg.ev === 'chat') room.chat(id, args[0]);
         else if (msg.ev === 'leaveRoom') conn.close();
       });
       conn.on('close', () => {
@@ -164,7 +167,7 @@
       conn.on('error', (err) => console.warn('Player connection error', err));
     }
 
-    function createRoom(ack, attempt = 0, fixedCode = null, preferredName) {
+    function createRoom(ack, attempt = 0, fixedCode = null, preferredName, recovery) {
       teardown();
       const code = fixedCode || generateRoomCode();
       dispatch('status', fixedCode ? 'Opening the room...' : 'Connecting to the matchmaking server...');
@@ -188,6 +191,8 @@
           send: hostSend,
           setInterval: ticker.setInterval,
           clearInterval: ticker.clearInterval,
+          roomSettings: recovery && recovery.settings,
+          highlightName: recovery && recovery.highlightName,
         });
         const res = room.join(localId, preferredName);
         ack({ ok: true, ...res.payload });
@@ -205,7 +210,7 @@
             teardown();
             return ack({ ok: false, taken: true, error: 'That room is busy. Try again in a moment.' });
           }
-          if (attempt < 5) return createRoom(ack, attempt + 1, null, preferredName);
+          if (attempt < 5) return createRoom(ack, attempt + 1, null, preferredName, recovery);
         }
         teardown();
         const unreachable = ['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type);
@@ -304,7 +309,7 @@
 
     // Join the room if someone is hosting it, otherwise become its host. If the room's host can't be
     // reached, move on to the next backup slot rather than giving up.
-    function enterRoom(code, ack, preferredName, deadline = Date.now() + ENTER_ROOM_DEADLINE_MS, slot = 1, mine = attempt) {
+    function enterRoom(code, ack, preferredName, deadline = Date.now() + ENTER_ROOM_DEADLINE_MS, slot = 1, mine = attempt, recovery) {
       const stale = () => mine !== attempt;
       if (stale()) return;
       const peerCode = slotCode(code, slot);
@@ -312,7 +317,7 @@
         if (stale()) return;
         if (slot >= MAX_ROOM_SLOTS) return ack({ ok: false, error: HOST_UNREACHABLE });
         dispatch('status', "Couldn't reach the room's host. Opening a backup room...");
-        enterRoom(code, ack, preferredName, Date.now() + ENTER_ROOM_DEADLINE_MS, slot + 1, mine);
+        enterRoom(code, ack, preferredName, Date.now() + ENTER_ROOM_DEADLINE_MS, slot + 1, mine, recovery);
       };
       joinRoom(peerCode, (res) => {
         if (stale()) return;
@@ -326,8 +331,8 @@
           if (Date.now() > deadline) return nextSlot();
           // Someone else claimed the room at the same moment; join them instead.
           dispatch('status', 'Someone just opened the room. Joining them...');
-          setTimeout(() => enterRoom(code, ack, preferredName, deadline, slot, mine), 800 + Math.random() * 700);
-        }, 0, peerCode, preferredName);
+          setTimeout(() => enterRoom(code, ack, preferredName, deadline, slot, mine, recovery), 800 + Math.random() * 700);
+        }, 0, peerCode, preferredName, recovery);
         // A backup host may still be active after the original ID becomes free. Search it
         // before opening slot 1 so new invitees don't accidentally split the room.
         if (slot === 1) return joinExisting(code, (backup) => {
@@ -349,6 +354,8 @@
         .sort((a, b) => a.number - b.number);
       const rank = Math.max(0, others.findIndex((p) => p.id === me));
       const myName = (((lobby && lobby.players) || []).find((p) => p.id === me) || {}).name;
+      const highlighted = ((lobby && lobby.players) || []).find((p) => p.id === lobby.highlightId && p.id !== lobby.hostId);
+      const recovery = { settings: lobby && lobby.roomSettings, highlightName: highlighted && highlighted.name };
       dispatch('reconnecting', 'The host left. Reconnecting to the lobby; the match must be restarted.');
       const [base, slot] = splitSlot(code);
       const mine = ++attempt;
@@ -356,7 +363,7 @@
         enterRoom(base, (res) => {
           if (res.ok) dispatch('rejoined', res);
           else dispatch('disconnect', res.error || 'The room has closed.');
-        }, myName, undefined, slot, mine);
+        }, myName, undefined, slot, mine, recovery);
       }, rank * HANDOVER_STAGGER_MS + Math.random() * 300);
     }
 
@@ -401,6 +408,9 @@
       if (mode === 'host' && room) {
         if (ev === 'startGame') room.start(localId);
         else if (ev === 'input') room.input(localId, args[0]);
+        else if (ev === 'roomSettings') room.setRoomSettings(localId, args[0]);
+        else if (ev === 'highlight') room.setHighlight(localId, args[0]);
+        else if (ev === 'chat') room.chat(localId, args[0]);
       } else if (mode === 'client' && hostConn && hostConn.open) {
         hostConn.send({ ev, args });
       }

@@ -32,7 +32,7 @@ test('optional segmentation sends processed video and original audio, and releas
   });
   const streams = [];
   const media = window.Game9KMedia.createMedia({ onStream: (id, stream) => streams.push([id, stream]), onStatus() {} });
-  await media.start(true);
+  await media.start({ video: true, audio: true, removeBackground: true });
   assert.equal(instance.options.modelSelection, 1);
   assert.match(instance.opts.locateFile('model'), /selfie_segmentation/);
   assert.equal(streams[0][1].getTracks()[0], processed);
