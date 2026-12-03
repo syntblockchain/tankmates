@@ -15,7 +15,8 @@ test('arena cameras each fill one quarter and only the video is translucent', ()
   assert.equal(slot.getPropertyValue('width'), '50%');
   assert.equal(slot.getPropertyValue('height'), '50%');
   assert.equal(slot.getPropertyValue('background'), 'transparent');
-  assert.equal(rule('.camera-overlay .camera-slot:not(.camera-idle) .camera-video-mount video').getPropertyValue('opacity'), '0.4');
+  assert.equal(rule('.camera-overlay .camera-slot:not(.camera-idle) .camera-video-mount video').getPropertyValue('opacity'), '0.3');
+  assert.equal(rule('#game-canvas').getPropertyValue('filter'), 'brightness(1.15) contrast(1.2)');
   const idle = rule('.camera-overlay .camera-slot.camera-idle');
   assert.equal(idle.getPropertyValue('width'), 'auto');
   assert.equal(idle.getPropertyValue('height'), 'auto');
