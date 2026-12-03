@@ -1,5 +1,6 @@
 (function (root) {
   const en = {
+    playerCameras: 'Player cameras', cameraDock: 'Below game', cameraPopup: 'Popup', collapse: 'Minimize', expand: 'Expand', cameraSettings: 'Camera and microphone settings', cameraEmpty: 'Empty slot', cameraOff: 'Camera off', audioOnly: 'Voice only', cameraLabel: 'Camera of {name}',
     roomOptions: 'Room options (host)', camera: 'Camera', voice: 'Voice', chat: 'Text chat', myCamera: 'Share camera', myVoice: 'Share microphone', highlightPlayer: 'Highlight player', noHighlight: 'No highlight', highlighted: 'Highlighted: {name}', settingsSummary: 'Camera: {camera} · Voice: {voice} · Chat: {chat}', on: 'On', off: 'Off', chatDisabled: 'Chat is disabled by the host.', send: 'Send', mediaRestricted: 'Room settings changed. Sharing stopped; enable it again if allowed.', mediaNone: 'Choose an allowed camera or microphone.',
     inviteLink: 'Invite link', subtitle: 'Online multiplayer for up to 4 mates', create: 'Create Room', or: '- OR -', join: 'Join Room',
     newRoom: 'Create or join a new room', roomCode: 'Room Code', copy: 'Copy', copied: 'Copied!',
@@ -18,6 +19,7 @@
     'Room names are 2-16 letters, numbers or dashes.': 'Room names are 2–16 letters, numbers or dashes.',
   };
   const vi = {
+    playerCameras: 'Camera người chơi', cameraDock: 'Dưới bàn chơi', cameraPopup: 'Popup', collapse: 'Thu nhỏ', expand: 'Mở rộng', cameraSettings: 'Cài đặt camera và mic', cameraEmpty: 'Ô trống', cameraOff: 'Camera đang tắt', audioOnly: 'Chỉ có thoại', cameraLabel: 'Camera của {name}',
     roomOptions: 'Tùy chọn phòng (chủ phòng)', camera: 'Camera', voice: 'Thoại', chat: 'Chat chữ', myCamera: 'Chia sẻ camera', myVoice: 'Chia sẻ mic', highlightPlayer: 'Làm nổi bật người chơi', noHighlight: 'Không chọn', highlighted: 'Người được làm nổi bật: {name}', settingsSummary: 'Camera: {camera} · Thoại: {voice} · Chat: {chat}', on: 'Bật', off: 'Tắt', chatDisabled: 'Chủ phòng đã tắt chat.', send: 'Gửi', mediaRestricted: 'Tùy chọn phòng đã đổi. Chia sẻ đã dừng; hãy bật lại nếu được phép.', mediaNone: 'Hãy chọn camera hoặc mic được phép.',
     inviteLink: 'Liên kết mời', subtitle: 'Chơi trực tuyến cùng tối đa 4 người', create: 'Tạo phòng', or: '- HOẶC -', join: 'Vào phòng',
     newRoom: 'Tạo hoặc vào phòng khác', roomCode: 'Mã phòng', copy: 'Sao chép', copied: 'Đã chép!',

@@ -40,6 +40,7 @@ test('lobby keeps the QR and copied invite in sync across room updates and leave
     TankmatesNet: { createNet: () => socket },
     Game9KI18n: { t: (key) => key, language: 'en', setLanguage() {} },
     Game9KMedia: { createMedia: () => mediaStub },
+    Game9KCamera: { create: () => ({ setStream() {}, setPlayers() {}, setVisible() {}, setScreen() {}, clear() {}, refresh() {}, playRemote() {} }) },
     addEventListener() {},
     renderInviteQR(canvas, link) { assert.equal(canvas, get('invite-qr')); rendered.push(link); },
   };
